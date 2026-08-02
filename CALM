@@ -1,0 +1,83 @@
+/*
+ * CALM — Passive Fall & Inactivity Monitoring System
+ * 
+ * A single PIR sensor drives two parallel detection modes:
+ * 1. Fall Detection — sustained absence of motion past a confirmation window
+ * 2. Inactivity Monitoring — rolling time window with no detected presence
+ * 
+ * Both trigger distinct servo + buzzer alert patterns, allowing a caregiver
+ * to distinguish "emergency now" from "check-in needed" at a glance.
+ * 
+ * Hardware: Arduino Uno, PIR Motion Sensor, Servo Motor, Buzzer
+ */
+
+#include <Servo.h>
+
+Servo alertServo;
+
+const int pirPin = 2;
+const int servoPin = 9;
+const int buzzerPin = 8;
+
+unsigned long fallTimer = 0;
+unsigned long inactivityTimer = 0;
+bool fallConfirming = false;
+
+const unsigned long fallConfirmDelay = 1500;      // 1.5 sec confirmation window to avoid false positives
+const unsigned long inactivityThreshold = 10000;  // shortened for demo; represents extended hours in real deployment
+
+void setup() {
+  pinMode(pirPin, INPUT);
+  pinMode(buzzerPin, OUTPUT);
+  alertServo.attach(servoPin);
+  alertServo.write(90); // neutral position
+  Serial.begin(9600);
+}
+
+void loop() {
+  int motionDetected = digitalRead(pirPin);
+
+  // --- Fall Detection Branch ---
+  if (motionDetected == LOW) {
+    if (!fallConfirming) {
+      fallTimer = millis();
+      fallConfirming = true;
+    }
+    if (millis() - fallTimer >= fallConfirmDelay) {
+      triggerFallAlert();
+    }
+  } else {
+    fallConfirming = false;
+    inactivityTimer = millis(); // any motion resets the inactivity clock
+  }
+
+  // --- Inactivity Monitoring Branch ---
+  if (millis() - inactivityTimer >= inactivityThreshold) {
+    triggerInactivityAlert();
+  }
+
+  delay(100);
+}
+
+void triggerFallAlert() {
+  Serial.println("FALL DETECTED!");
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(buzzerPin, HIGH);
+    alertServo.write(0);
+    delay(150);
+    digitalWrite(buzzerPin, LOW);
+    alertServo.write(90);
+    delay(150);
+  }
+}
+
+void triggerInactivityAlert() {
+  Serial.println("INACTIVITY ALERT!");
+  digitalWrite(buzzerPin, HIGH);
+  alertServo.write(45);
+  delay(500);
+  digitalWrite(buzzerPin, LOW);
+  alertServo.write(90);
+  delay(500);
+  inactivityTimer = millis();
+}
